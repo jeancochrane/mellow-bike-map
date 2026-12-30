@@ -23,6 +23,8 @@ export default class App {
 
     // The layer that displays the route between the source and target locations
     this.directionsRouteLayer = null
+    // The in-flight route request, if any. Response handlers compare against
+    // this to tell whether their request is still the current one
     this.directionsRequest = null
 
     // The layer that displays the calm routes on the map: "off-street bike paths", "mellow streets", and "main streets, often with bike lanes"
@@ -538,16 +540,25 @@ export default class App {
   clearDirections() {
     const pendingRequest = this.directionsRequest
     if (pendingRequest) {
+      // Forget the request before aborting it: abort() runs its fail and
+      // always callbacks synchronously, and they must see it as superseded so
+      // they don't show an error alert or stop the spinner a second time
       this.directionsRequest = null
       pendingRequest.abort()
+      // Only stop the spinner if a route search started it. The spinner is
+      // shared with loadCalmRoutes()
       this.spin(false)
     }
     if (this.directionsRouteLayer) {
       this.map.removeLayer(this.directionsRouteLayer)
+      // Null this out rather than just removing the layer, since
+      // renderCalmRoutesLayer() checks it to decide the network's opacity
       this.directionsRouteLayer = null
     }
     this.calmRoutesLayer?.setStyle({ opacity: 0.6 })
     this.hideRouteEstimate()
+    // Drop both endpoints from the URL, not just the one that changed, so that
+    // the URL only describes a route when one is displayed
     this.clearRouteQueryParams()
   }
 
@@ -644,9 +655,14 @@ export default class App {
       }
 
       this.spin(true)
-      // Ignore responses superseded by another search or an endpoint change.
+      // Each callback below returns early if its request has been superseded
+      // by a newer search, an endpoint change, or a reset. Without this, a
+      // slow response could draw an outdated route over a newer one, or stop
+      // the spinner while the newer search is still loading
       const request = $.getJSON(this.routeUrl + '?' + $.param({ source, target, showBbox: this.showBbox }))
       const previousRequest = this.directionsRequest
+      // Replace the current request before aborting the previous one, since
+      // abort() runs the previous request's callbacks synchronously
       this.directionsRequest = request
       previousRequest?.abort()
       request.done((data) => {
@@ -735,6 +751,11 @@ export default class App {
 
   setSourceLocation(lat, lng, addressString) {
     const location = this.serializeLocation(lat, lng)
+    // Clear the old route only if the endpoint actually moves, because
+    // search() re-applies typed coordinates through this method on every
+    // search. Also skip clearing when there's no route or request, because
+    // clearing removes the route params from the URL, and on page load
+    // applyInitialQueryParams() sets endpoints from those same params
     if (location !== this.sourceLocation && (this.directionsRouteLayer || this.directionsRequest)) {
       this.clearDirections()
     }
@@ -745,6 +766,7 @@ export default class App {
 
   setTargetLocation(lat, lng, addressString) {
     const location = this.serializeLocation(lat, lng)
+    // See setSourceLocation() for why clearing is conditional
     if (location !== this.targetLocation && (this.directionsRouteLayer || this.directionsRequest)) {
       this.clearDirections()
     }

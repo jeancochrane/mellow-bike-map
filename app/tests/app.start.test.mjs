@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 // The browser bundle imports styles and Leaflet, which requires a real DOM.
+// Node can't import app.js directly, so bundle it in memory with the CSS
+// stubbed out and both Leaflet packages swapped for a minimal mock, then import
+// the bundle from a data: URL.
 const { outputFiles } = await build({
   entryPoints: [fileURLToPath(new URL('../mbm/static/js/app.js', import.meta.url))],
   bundle: true,
@@ -22,6 +25,8 @@ const { outputFiles } = await build({
 const { default: App } = await import('data:text/javascript,' + encodeURIComponent(outputFiles[0].text))
 
 global.document = {
+  // Make the App constructor defer start() to DOMContentLoaded (which never
+  // fires here) so it doesn't try to build the real map and form
   readyState: 'loading',
   addEventListener: () => {}
 }
