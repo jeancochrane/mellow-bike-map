@@ -10,19 +10,19 @@ Development requires Docker and Docker Compose.
 
 Build containers:
 
-```
+```bash
 docker compose build
 ```
 
 Run migrations:
 
-```
+```bash
 docker compose run --rm app ./manage.py migrate
 ```
 
 Start the database service:
 
-```
+```bash
 docker compose up -d postgres
 ```
 
@@ -30,14 +30,14 @@ Import the data (note that the full data import can take quite a bit of memory,
 so make sure to adjust your Docker preferences to allow Docker at least 6GB of
 RAM):
 
-```
+```bash
 docker compose exec -w /app postgres make db/import/chicago.table
 docker compose run --rm -w /app app make db/import/mellowroute.fixture
 ```
 
 Start the app service:
 
-```
+```bash
 docker-compose up --no-deps app
 ```
 
@@ -46,14 +46,16 @@ The app will be available on http://localhost:8000.
 If you're modifying the frontend at all you'll want to run our bundler. To do that on your host machine, first [install nodejs](https://nodejs.org/en/download).
 
 Then (in a separate terminal) make sure you're in the `app` directory, install the dependencies, and start the bundler in watch mode:
-```
+
+```bash
 cd app
 npm install
 npm run dev
 ```
 
 If you'd prefer to run the bundler in docker, you can do so inside the app container.
-```
+
+```bash
 docker compose exec app bash -c "npm install && npm run dev"
 ```
 
@@ -62,13 +64,13 @@ docker compose exec app bash -c "npm install && npm run dev"
 
 To run backend tests:
 
-```
+```bash
 docker compose run --rm app sh -c "python -m pytest /app/tests"
 ```
 
 To run frontend tests:
 
-```
+```bash
 docker compose run --rm app sh -c "npm test"
 ```
 
@@ -112,13 +114,13 @@ To export a set of mapped routes and submit it in a pull request, use the Django
 `dumpdata` command to output the data to a fixture file using the name of the
 region you've mapped. For example, use this command to export the North Side:
 
-```
+```bash
 docker-compose run --rm app ./manage.py dumpdata mbm.mellowroute -o mbm/fixtures/north-side.json
 ```
 
 Then add this fixture file to version control and commit it:
 
-```
+```bash
 git add mbm/fixtures/north-side.json
 git commit
 ```
