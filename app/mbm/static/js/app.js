@@ -536,8 +536,10 @@ export default class App {
 
   // Clear only the search result, keeping both endpoint markers and inputs.
   clearDirections() {
-    if (this.directionsRequest) {
+    const pendingRequest = this.directionsRequest
+    if (pendingRequest) {
       this.directionsRequest = null
+      pendingRequest.abort()
       this.spin(false)
     }
     if (this.directionsRouteLayer) {
@@ -644,7 +646,9 @@ export default class App {
       this.spin(true)
       // Ignore responses superseded by another search or an endpoint change.
       const request = $.getJSON(this.routeUrl + '?' + $.param({ source, target, showBbox: this.showBbox }))
+      const previousRequest = this.directionsRequest
       this.directionsRequest = request
+      previousRequest?.abort()
       request.done((data) => {
         if (this.directionsRequest !== request) { return }
         if (this.directionsRouteLayer) {

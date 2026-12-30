@@ -346,7 +346,13 @@ const createRouteSearch = () => {
     const request = {
       done(cb) { this.resolve = cb; return this },
       fail(cb) { this.reject = cb; return this },
-      always(cb) { this.finish = cb; return this }
+      always(cb) { this.finish = cb; return this },
+      // Like jqXHR, aborting runs the fail and always callbacks synchronously
+      abort() {
+        this.aborted = true
+        this.reject?.(this, 'abort', 'abort')
+        this.finish?.()
+      }
     }
     requests.push(request)
     return request
@@ -393,6 +399,8 @@ test('a superseded route cannot redraw or stop a new search', () => {
   const { app, requests, layers, state } = createRouteSearch()
   app.setSourceOrTargetLocation('target', 5, 6, 'New address')
   assert.equal(state.spinning, false)
+  assert.equal(requests[0].aborted, true)
+  assert.deepEqual(state.alerts, [])
   app.search({ preventDefault: noop })
   requests[0].resolve({ route: { properties: { distance: '2 mi' } } })
   requests[0].finish()
@@ -410,8 +418,22 @@ test('a superseded route cannot redraw or stop a new search', () => {
 test('reset ignores a late error from a pending search', () => {
   const { app, requests, state } = createRouteSearch()
   app.reset()
+  assert.equal(requests[0].aborted, true)
   requests[0].reject(null, 'error', 'unavailable')
   requests[0].finish()
   assert.deepEqual(state.alerts, [])
+  assert.equal(state.spinning, false)
+})
+
+test('searching again aborts a pending search without stopping the spinner', () => {
+  const { app, requests, state } = createRouteSearch()
+  app.search({ preventDefault: noop })
+  assert.equal(requests[0].aborted, true)
+  assert.deepEqual(state.alerts, [])
+  assert.equal(state.spinning, true)
+
+  requests[1].resolve({ route: { properties: { distance: '3 mi' } } })
+  requests[1].finish()
+  assert.equal(state.distance, '3 mi')
   assert.equal(state.spinning, false)
 })
