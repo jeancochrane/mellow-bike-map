@@ -23,6 +23,7 @@ export default class App {
 
     // The layer that displays the route between the source and target locations
     this.directionsRouteLayer = null
+    this.directionsRequest = null
 
     // The layer that displays the calm routes on the map: "off-street bike paths", "mellow streets", and "main streets, often with bike lanes"
     this.calmRoutesLayer = null
@@ -533,17 +534,28 @@ export default class App {
     this.updateUrlWithParams(params)
   }
 
-  // Clear the form and remove plotted directions from the map
-  // Inputs are automatically reset because the button that triggers this has `type="reset"`
-  reset() {
-    if (this.directionsRouteLayer) { this.map.removeLayer(this.directionsRouteLayer) }
-    if (this.markers['source']) { this.map.removeLayer(this.markers['source']) }
-    if (this.markers['target']) { this.map.removeLayer(this.markers['target']) }
+  // Clear only the search result, keeping both endpoint markers and inputs.
+  clearDirections() {
+    if (this.directionsRequest) {
+      this.directionsRequest = null
+      this.spin(false)
+    }
+    if (this.directionsRouteLayer) {
+      this.map.removeLayer(this.directionsRouteLayer)
+      this.directionsRouteLayer = null
+    }
     this.calmRoutesLayer?.setStyle({ opacity: 0.6 })
     this.hideRouteEstimate()
+    this.clearRouteQueryParams()
+  }
+
+  // Inputs are automatically reset because the button that triggers this has `type="reset"`
+  reset() {
+    this.clearDirections()
+    if (this.markers['source']) { this.map.removeLayer(this.markers['source']) }
+    if (this.markers['target']) { this.map.removeLayer(this.markers['target']) }
     this.sourceAddressString = ''
     this.targetAddressString = ''
-    this.clearRouteQueryParams()
   }
 
   // Start or stop the spinner
@@ -630,7 +642,11 @@ export default class App {
       }
 
       this.spin(true)
-      $.getJSON(this.routeUrl + '?' + $.param({ source, target, showBbox: this.showBbox })).done((data) => {
+      // Ignore responses superseded by another search or an endpoint change.
+      const request = $.getJSON(this.routeUrl + '?' + $.param({ source, target, showBbox: this.showBbox }))
+      this.directionsRequest = request
+      request.done((data) => {
+        if (this.directionsRequest !== request) { return }
         if (this.directionsRouteLayer) {
           this.map.removeLayer(this.directionsRouteLayer)
         }
@@ -654,9 +670,12 @@ export default class App {
           data.route.properties.major_streets
         )
       }).fail((jqxhr, textStatus, error) => {
+        if (this.directionsRequest !== request) { return }
         const err = textStatus + ': ' + error
         alert('Request failed: ' + err)
       }).always(() => {
+        if (this.directionsRequest !== request) { return }
+        this.directionsRequest = null
         this.spin(false)
       })
     }
@@ -711,13 +730,21 @@ export default class App {
   }
 
   setSourceLocation(lat, lng, addressString) {
-    this.sourceLocation = this.serializeLocation(lat, lng)
+    const location = this.serializeLocation(lat, lng)
+    if (location !== this.sourceLocation && (this.directionsRouteLayer || this.directionsRequest)) {
+      this.clearDirections()
+    }
+    this.sourceLocation = location
     this.sourceAddressString = addressString
     this.setMarkerLocation('source', lat, lng, addressString)
   }
 
   setTargetLocation(lat, lng, addressString) {
-    this.targetLocation = this.serializeLocation(lat, lng)
+    const location = this.serializeLocation(lat, lng)
+    if (location !== this.targetLocation && (this.directionsRouteLayer || this.directionsRequest)) {
+      this.clearDirections()
+    }
+    this.targetLocation = location
     this.targetAddressString = addressString
     this.setMarkerLocation('target', lat, lng, addressString)
   }
