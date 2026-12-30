@@ -48,10 +48,14 @@ jobs:
         run: |
           cp -R tests app/tests
           cd app && pytest
-      # Disabled until we configure an e2e test runner
-      # - name: Run JavaScript tests
-      #   run: |
-      #     cd app && npm test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Run JavaScript tests
+        run: |
+          cd app && npm ci && npm test
 
   set-deploy-target:
     needs: test
