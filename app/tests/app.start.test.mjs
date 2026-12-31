@@ -1,8 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import App from '../mbm/static/js/app.js'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+
+// The browser bundle imports styles and Leaflet, which requires a real DOM.
+// Node can't import app.js directly, so bundle it in memory with the CSS
+// stubbed out and both Leaflet packages swapped for a minimal mock, then import
+// the bundle from a data: URL.
+const { outputFiles } = await build({
+  entryPoints: [fileURLToPath(new URL('../mbm/static/js/app.js', import.meta.url))],
+  bundle: true,
+  write: false,
+  format: 'esm',
+  loader: { '.css': 'empty' },
+  plugins: [{
+    name: 'mock-leaflet',
+    setup(build) {
+      build.onResolve({ filter: /^leaflet(\.gridlayer\.googlemutant)?$/ }, () => ({
+        path: fileURLToPath(new URL('./leaflet.mock.mjs', import.meta.url))
+      }))
+    }
+  }]
+})
+const { default: App } = await import('data:text/javascript,' + encodeURIComponent(outputFiles[0].text))
 
 global.document = {
+  // Make the App constructor defer start() to DOMContentLoaded (which never
+  // fires here) so it doesn't try to build the real map and form
+  readyState: 'loading',
   addEventListener: () => {}
 }
 
@@ -310,4 +335,110 @@ test('manual coordinate search removes existing address params', () => {
   assert.equal(params.get('sourceCoordinates'), '42,-87.7')
   assert.equal(params.get('targetCoordinates'), '42.1,-87.8')
   assert.equal(params.get('utm_source'), 'duckduckgo.com')
+})
+
+const createRouteSearch = () => {
+  const app = new App('/routes', '/route')
+  const layers = new Set()
+  const requests = []
+  const state = { alerts: [] }
+  global.alert = message => state.alerts.push(message)
+  window.location.search = '?utm_source=map'
+  window.history.pushState = (_state, _title, url) => {
+    window.location.search = new URL(url, 'https://example.org').search
+  }
+  $.getJSON = () => {
+    const request = {
+      done(cb) { this.resolve = cb; return this },
+      fail(cb) { this.reject = cb; return this },
+      always(cb) { this.finish = cb; return this },
+      // Like jqXHR, aborting runs the fail and always callbacks synchronously
+      abort() {
+        this.aborted = true
+        this.reject?.(this, 'abort', 'abort')
+        this.finish?.()
+      }
+    }
+    requests.push(request)
+    return request
+  }
+  app.map = {
+    addLayer: layer => layers.add(layer),
+    removeLayer: layer => layers.delete(layer),
+    fitBounds: noop
+  }
+  app.calmRoutesLayer = { setStyle: ({ opacity }) => { state.opacity = opacity } }
+  app.spin = spinning => { state.spinning = spinning }
+  app.showRouteEstimate = distance => { state.distance = distance }
+  app.hideRouteEstimate = () => { state.distance = null }
+  app.setMarkerLocation = noop
+  app.setSourceLocation(1, 2, 'Start')
+  app.setTargetLocation(3, 4, 'End')
+  app.search({ preventDefault: noop })
+  return { app, requests, layers, state }
+}
+
+for (const endpoint of ['source', 'target']) {
+  test(`selecting a different ${endpoint} removes the old route until the next search`, () => {
+    const { app, requests, layers, state } = createRouteSearch()
+    requests[0].resolve({ route: { properties: { distance: '2 mi' } } })
+    requests[0].finish()
+    assert.ok(layers.has(app.directionsRouteLayer))
+    assert.equal(state.opacity, 0.3)
+    assert.equal(state.distance, '2 mi')
+
+    app.setSourceOrTargetLocation(endpoint, 5, 6, 'New address')
+
+    assert.equal(layers.size, 0)
+    assert.equal(app.directionsRouteLayer, null)
+    assert.equal(state.opacity, 0.6)
+    assert.equal(state.distance, null)
+    assert.equal(window.location.search, '?utm_source=map')
+    assert.equal(app.sourceLocation, endpoint === 'source' ? '5,6' : '1,2')
+    assert.equal(app.targetLocation, endpoint === 'target' ? '5,6' : '3,4')
+    assert.equal(requests.length, 1)
+  })
+}
+
+test('a superseded route cannot redraw or stop a new search', () => {
+  const { app, requests, layers, state } = createRouteSearch()
+  app.setSourceOrTargetLocation('target', 5, 6, 'New address')
+  assert.equal(state.spinning, false)
+  assert.equal(requests[0].aborted, true)
+  assert.deepEqual(state.alerts, [])
+  app.search({ preventDefault: noop })
+  requests[0].resolve({ route: { properties: { distance: '2 mi' } } })
+  requests[0].finish()
+  assert.equal(layers.size, 0)
+  assert.equal(state.spinning, true)
+
+  requests[1].resolve({ route: { properties: { distance: '3 mi' } } })
+  requests[1].finish()
+  app.setSourceOrTargetLocation('target', 5, 6, 'Same coordinates')
+  assert.equal(layers.size, 1)
+  assert.equal(state.distance, '3 mi')
+  assert.equal(state.spinning, false)
+})
+
+test('reset ignores a late error from a pending search', () => {
+  const { app, requests, state } = createRouteSearch()
+  app.reset()
+  assert.equal(requests[0].aborted, true)
+  requests[0].reject(null, 'error', 'unavailable')
+  requests[0].finish()
+  assert.deepEqual(state.alerts, [])
+  assert.equal(state.spinning, false)
+})
+
+test('searching again aborts a pending search without stopping the spinner', () => {
+  const { app, requests, state } = createRouteSearch()
+  app.search({ preventDefault: noop })
+  assert.equal(requests[0].aborted, true)
+  assert.deepEqual(state.alerts, [])
+  assert.equal(state.spinning, true)
+
+  requests[1].resolve({ route: { properties: { distance: '3 mi' } } })
+  requests[1].finish()
+  assert.equal(state.distance, '3 mi')
+  assert.equal(state.spinning, false)
 })
