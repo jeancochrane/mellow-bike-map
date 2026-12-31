@@ -10,7 +10,8 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pinned because setup-python has no Python 3.8 builds for Ubuntu 26.04+
+    runs-on: ubuntu-24.04
     env:
       DJANGO_SECRET_KEY: reallysupersecret
       DJANGO_SETTINGS_MODULE: mbm.settings
