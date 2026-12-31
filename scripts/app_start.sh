@@ -21,17 +21,23 @@ while true; do
     if [[ -e /tmp/$APP_NAME-${DEPLOYMENT_ID}.sock ]]; then
 
         # Pipe an HTTP request into the netcat tool (nc) and grep the response
-        # for the deployment ID. If it's not there, wait for a second.
-        running_app=`printf "GET /pong/ HTTP/1.1 \r\nHost: localhost \r\n\r\n" | nc -U /tmp/$APP_NAME-${DEPLOYMENT_ID}.sock | grep -e "$DEPLOYMENT_ID" -e 'Bad deployment*'`
+        # for the deployment ID. If it's not there, wait for a second. Allow
+        # failures so that a bad response doesn't silently exit the script
+        # via `set -e` before we can log it
+        response=`printf "GET /pong/ HTTP/1.1\r\nHost: localhost\r\n\r\n" | nc -U /tmp/$APP_NAME-${DEPLOYMENT_ID}.sock || true`
+        running_app=`echo "$response" | grep -e "$DEPLOYMENT_ID" || true`
+        status_line=`echo "$response" | sed -n 1p | tr -d '\r'`
         echo $running_app
         if [[ $running_app == $DEPLOYMENT_ID ]] ; then
             echo "App matching $DEPLOYMENT_ID started"
             break
         elif [[ $loop_counter -ge 20 ]]; then
             echo "Application matching deployment $DEPLOYMENT_ID has failed to start"
+            echo "Last response from /pong/:"
+            echo "${response:-<empty response>}"
             exit 99
         else
-            echo "Waiting for app $DEPLOYMENT_ID to start"
+            echo "Waiting for app $DEPLOYMENT_ID to start (response: ${status_line:-<empty response>})"
             sleep 1
         fi
     elif [[ $loop_counter -ge 20 ]]; then
