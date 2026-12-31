@@ -13,9 +13,9 @@ CHICAGO_BBOX = -87.8558,41.6229,-87.5085,42.0488
 # following the format `nodes-ways-relations`. The default configuration
 # (1200-150-10) can store roughly 9.6B nodes and 1.2B ways before IDs overflow,
 # in which case ways from outside the bbox will slip through with unresolvable
-# node refs. OSM has IDs that this limit, so to avoid collisions, we double the
-# default size of the bitmaps. For more background, see the `osmconvert --help`
-# docs
+# node refs. OSM has IDs that exceed this limit, so to avoid collisions, we
+# double the default size of the bitmaps. For more background, see the
+# `osmconvert --help` docs
 OSMCONVERT_HASH_MEMORY = 2400-300-30
 
 # OSM tags for ways we should drop during the filter step, even if they match
@@ -23,6 +23,8 @@ OSMCONVERT_HASH_MEMORY = 2400-300-30
 # us confidence that the way is not routable. We only drop ways and not nodes
 # because a dropped node referenced by a kept way leaves a dangling ref, which
 # osm2pgrouting can silently resolve to an unrelated node, producing bogus edges
+# due to this bug in osm2pgrouting versions older than 3.0.0:
+# https://github.com/pgRouting/osm2pgrouting/issues/244
 OSM_DROP_FILTER = building= amenity= shop= tourism= leisure= landuse= natural= power= waterway=
 
 # Load Django fixtures
@@ -47,14 +49,16 @@ db/import/chicago.table: db/raw/chicago-filtered.osm
 # and tag filters.
 #
 # Check that IDs fit osmconvert's hash tables before extracting, and that every
-# way's nodes are present afterwards, since osm2pgrouting can silently resolve
-# missing nodes to unrelated ones.
+# way's nodes are present afterwards, since osm2pgrouting versions before 3 can
+# silently resolve missing nodes to unrelated ones due to this bug:
+# https://github.com/pgRouting/osm2pgrouting/issues/244
 #
 # Relations are dropped during extraction, before osmfilter can pull in their
 # member ways. This is safe because the app doesn't use relations, and it's
 # especially useful because osm2pgrouting copies the routing class of pedestrian
 # area relations onto their member ways, and its unchecked lookup resolves
 # missing members to unrelated ways, which then get the wrong class too
+# (this is the same bug as described in the link above)
 db/raw/chicago-filtered.osm: db/raw/illinois-latest.osm.pbf
 	db/scripts/check-osm-id-range.sh $< $(OSMCONVERT_HASH_MEMORY) && \
 	osmconvert $< \

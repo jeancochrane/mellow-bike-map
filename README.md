@@ -38,7 +38,7 @@ docker compose run --rm -w /app app make db/import/mellowroute.fixture
 Start the app service:
 
 ```bash
-docker-compose up --no-deps app
+docker compose up --no-deps app
 ```
 
 The app will be available on http://localhost:8000.
@@ -77,7 +77,7 @@ docker compose run --rm app sh -c "npm test"
 ## Mapping
 
 To begin mapping, make sure you've created an admin user with
-`docker-compose run --rm app ./manage.py createsuperuser` and log in to the
+`docker compose run --rm app ./manage.py createsuperuser` and log in to the
 mapping dashboard at http://localhost:8000/neighborhoods.
 
 On this page, you'll see a map of neighborhoods along with the routes that have
@@ -115,7 +115,7 @@ To export a set of mapped routes and submit it in a pull request, use the Django
 region you've mapped. For example, use this command to export the North Side:
 
 ```bash
-docker-compose run --rm app ./manage.py dumpdata mbm.mellowroute -o mbm/fixtures/north-side.json
+docker compose run --rm app ./manage.py dumpdata mbm.mellowroute -o mbm/fixtures/north-side.json
 ```
 
 Then add this fixture file to version control and commit it:
