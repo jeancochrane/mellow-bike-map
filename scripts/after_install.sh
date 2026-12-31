@@ -14,40 +14,38 @@ VENV_DIR="/home/mbm/.virtualenvs/$DEPLOYMENT_NAME"
 # the deployment specific folder
 mv /home/mbm/mellow-bike-map $PROJECT_DIR
 
-# Create a deployment specific virtual environment.
-# Run as the mbm user in a login shell so that we pick up that user's configured
-# pyenv version, if one exists
-sudo -H -i -u mbm python3 -m venv $VENV_DIR
+# Install a pinned version of uv for the mbm user. uv installs the Python
+# version that the project requires, so we don't depend on the system Python
+UV_VERSION=0.13.12
+UV=/home/mbm/.local/bin/uv
+if [[ "$(sudo -H -u mbm $UV --version 2>/dev/null)" != "uv $UV_VERSION"* ]]; then
+    sudo -H -u mbm bash -c "curl -LsSf https://astral.sh/uv/$UV_VERSION/install.sh | env UV_NO_MODIFY_PATH=1 sh"
+fi
 
-# Set the ownership of the project files and the virtual environment
 chown -R mbm.www-data $PROJECT_DIR
+
+# Create a deployment specific virtual environment and install the locked
+# project requirements into it
+sudo -H -u mbm env UV_PROJECT_ENVIRONMENT=$VENV_DIR $UV sync --locked --no-dev --project $PROJECT_DIR/app
+
 chown -R mbm.www-data $VENV_DIR
-
-# Upgrade pip and setuptools. This is needed because sometimes python packages
-# that we rely upon will use more recent packaging methods than the ones
-# understood by the versions of pip and setuptools that ship with the operating
-# system packages.
-sudo -H -u mbm $VENV_DIR/bin/pip install --upgrade pip
-sudo -H -u mbm $VENV_DIR/bin/pip install --upgrade "setuptools<50.0"
-
-# Install the project requirements into the deployment specific virtual
-# environment.
-sudo -H -u mbm $VENV_DIR/bin/pip install -r $PROJECT_DIR/app/requirements.txt --upgrade
 
 # Install Node.js using nvm.
 # We use node to download js packages from the registry and to compile our frontend.
 # Node doesn't recommend installing via apt, and instead recommends nvm on https://nodejs.org/en/download
 pushd "$PROJECT_DIR/app"
 sudo -H -E -u mbm bash <<'EOF'
-# Download and install nvm:
-if commmand -v nvm; then
+# Download and install nvm. nvm is a shell function that isn't loaded in this
+# non-interactive shell, so check for its install script instead
+export NVM_DIR="$HOME/.nvm"
+if [ -s "$NVM_DIR/nvm.sh" ]; then
     echo "nvm already installed"
 else
     echo "Installing nvm"
     curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash
-    # in lieu of restarting the shell
-    \. "$HOME/.nvm/nvm.sh"
 fi
+# in lieu of restarting the shell
+\. "$NVM_DIR/nvm.sh"
 
 # Download and install Node.js:
 nvm install 24
@@ -99,5 +97,5 @@ fi
 
 # Install Jinja into the virtual environment and run the render_configs.py
 # script.
-$VENV_DIR/bin/pip install "Jinja2>=2.10,<3.2"
+$UV pip install --python $VENV_DIR/bin/python "Jinja2>=3.1,<4"
 $VENV_DIR/bin/python $PROJECT_DIR/scripts/render_configs.py $DEPLOYMENT_ID $DEPLOYMENT_GROUP_NAME $DOMAIN $APP_NAME

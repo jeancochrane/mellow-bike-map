@@ -1,0 +1,26 @@
+[project]
+name = "mellow-bike-map"
+version = "0.0.0"
+description = "Web app and routing API for finding safe, chill bike routes"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "dj-database-url>=3.2.0",
+    "django>=6.1.4,<6.2",
+    "django-geomultiplechoice>=0.0.5",
+    "django-leaflet>=0.34.0",
+    "djangorestframework>=3.18.3",
+    "gunicorn>=27.0.1",
+    "json-log-formatter>=1.2.1",
+    "psycopg[binary]>=3.3.11",
+    "sentry-sdk>=2.78.0,<3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "pytest-mock>=3.17.0",
+]
+
+[tool.uv]
+package = false

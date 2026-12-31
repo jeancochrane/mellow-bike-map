@@ -568,7 +568,7 @@ class MellowRouteDelete(LoginRequiredMixin, DeleteView):
         # match on the slug
         return self.model.objects.filter(slug=self.kwargs['slug']).first()
 
-    def delete(self, request, *args, **kwargs):
+    def form_valid(self, form):
         # Delete all MellowRoutes with this slug, no matter the type
         self.model.objects.filter(slug=self.kwargs['slug']).delete()
         messages.success(self.request, 'Neighborhood deleted.')
