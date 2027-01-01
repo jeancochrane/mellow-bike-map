@@ -6,13 +6,8 @@ region: tor
 vpc:
   id: 813319a1-fab9-474b-81e3-9c34c684ee01
 
-domains:
-  - domain: staging.mellowbikemap.com
-    type: PRIMARY
-
 alerts:
   - rule: DEPLOYMENT_FAILED
-  - rule: DOMAIN_FAILED
 
 # Attach the existing managed Postgres cluster, which has pgRouting installed
 # and the routing data loaded. App Platform doesn't create or delete it
@@ -41,8 +36,9 @@ services:
     instance_count: 1
     instance_size_slug: apps-s-1vcpu-0.5gb
 
-    health_check:
-      http_path: /healthcheck/
+    # Use App Platform's default TCP health check rather than an HTTP check on
+    # /healthcheck/, since the health checker sends the container's internal IP
+    # as the Host header, which Django rejects because it isn't in ALLOWED_HOSTS
 
     envs:
       - key: DJANGO_SECRET_KEY
@@ -59,7 +55,7 @@ services:
         value: "False"
       - key: DJANGO_ALLOWED_HOSTS
         scope: RUN_TIME
-        value: ".ondigitalocean.app,staging.mellowbikemap.com"
+        value: ".ondigitalocean.app"
       - key: DJANGO_MANAGEPY_MIGRATE
         scope: RUN_TIME
         value: "on"
