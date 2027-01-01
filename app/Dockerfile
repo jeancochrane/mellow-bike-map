@@ -1,18 +1,26 @@
-FROM python:3.8
+FROM python:3.14-slim
 
-# Add the NodeSource PPA
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /uvx /bin/
+
+# Install system dependencies, including Node.js from the NodeSource PPA
 # (see: https://github.com/nodesource/distributions/blob/master/README.md)
-RUN curl -sL https://deb.nodesource.com/setup_22.x | bash -
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && \
+    curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && \
+    apt-get install -y --no-install-recommends nodejs gdal-bin make && \
+    rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-  nodejs gdal-bin ca-certificates
+# Install the virtualenv outside of /app, since docker-compose mounts the
+# repo over /app in development
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_LINK_MODE=copy \
+    PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app/app
 
 # Install Python requirements
-RUN pip install --upgrade pip
-COPY ./requirements.txt /app/app/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+COPY ./pyproject.toml ./uv.lock ./
+RUN uv sync --locked
 
 # Install Node requirements
 COPY ./package.json ./package-lock.json ./

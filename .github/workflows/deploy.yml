@@ -10,8 +10,7 @@ on:
 
 jobs:
   test:
-    # Pinned because setup-python has no Python 3.8 builds for Ubuntu 26.04+
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     env:
       DJANGO_SECRET_KEY: reallysupersecret
       DJANGO_SETTINGS_MODULE: mbm.settings
@@ -19,9 +18,12 @@ jobs:
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
       ENVIRONMENT: test
+    defaults:
+      run:
+        working-directory: app
     services:
       postgres:
-        image: postgres:11
+        image: postgres:16
         env:
           POSTGRES_DB: postgres
           POSTGRES_PASSWORD: postgres
@@ -35,27 +37,24 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-python@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: 3.8
-      - uses: actions/setup-node@v4
+          working-directory: app
+          enable-cache: true
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
       - name: Install Python dependencies
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends gdal-bin
-          pip install --upgrade pip
-          pip install --upgrade -r app/requirements.txt
+          uv sync --locked
       - name: Run Python tests
-        run: |
-          cp -R tests app/tests
-          cd app && pytest
+        run: uv run pytest ../tests
       - name: Run JavaScript tests
-        run: |
-          cd app && npm ci && npm test
+        run: npm ci && npm test
 
   set-deploy-target:
     needs: test
@@ -99,9 +98,9 @@ jobs:
       contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v5
+        uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
           role-to-assume: ${{ secrets.IAMROLE_GITHUB }}
           aws-region: ${{ env.AWS_REGION }}

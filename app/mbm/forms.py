@@ -12,16 +12,24 @@ SPATIAL_EXTENT = (-87.3, 41.5, -88, 42.15)
 
 
 class MellowRouteMultipleChoiceWidget(GeoMultipleChoiceWidget):
+    def __init__(self, *args, geoms=None, **kwargs):
+        """Initialize the widget with a `geoms` attribute that represents
+        a dict mapping a choice ID to the GeoJSON geometry string for that
+        choice. We use this mapping in `get_features()` to construct the
+        FeatureCollection for all geometries."""
+        self.geoms = geoms or {}
+        super().__init__(*args, **kwargs)
+
     def get_features(self):
         return [
             {
                 'type': 'Feature',
-                'geometry': json.loads(choice['geom']),
+                'geometry': json.loads(self.geoms[choice_id]),
                 'properties': {
                     'id': choice_id,
                 }
             }
-            for choice_id, choice in self.choices
+            for choice_id, _ in self.choices
         ]
 
 
@@ -126,7 +134,8 @@ class MellowRouteEditForm(forms.ModelForm):
             choices = fetchall(cursor)
 
         self.fields['ways'].widget = MellowRouteMultipleChoiceWidget(
-            choices=[(choice['id'], choice) for choice in choices],
+            choices=[(choice['id'], choice['id']) for choice in choices],
+            geoms={choice['id']: choice['geom'] for choice in choices},
             settings_overrides={
                 'DEFAULT_ZOOM': 13,
                 'DEFAULT_CENTER': bounding_box_centroid,

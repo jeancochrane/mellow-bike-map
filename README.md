@@ -74,6 +74,41 @@ To run frontend tests:
 docker compose run --rm app sh -c "npm test"
 ```
 
+### Managing dependencies
+
+Python dependencies are managed with [uv](https://docs.astral.sh/uv/) and
+declared in `app/pyproject.toml`, with exact versions pinned in `app/uv.lock`.
+To add or upgrade a dependency on your host machine, first [install
+uv](https://docs.astral.sh/uv/getting-started/installation/). Then run uv in the
+`app` directory and rebuild the image:
+
+```bash
+cd app
+uv add <package>          # add a new dependency
+uv lock --upgrade-package <package>  # upgrade an existing dependency
+docker compose build
+```
+
+If you'd prefer to run uv in docker, you can do so inside the app container.
+Run it as your own user so that the updated `pyproject.toml` and `uv.lock`
+files aren't owned by root, and skip syncing since the container's environment
+gets rebuilt with the image:
+
+```bash
+docker compose run --rm --no-deps --user "$(id -u):$(id -g)" -e UV_CACHE_DIR=/tmp/uv-cache app uv add --no-sync <package>
+docker compose run --rm --no-deps --user "$(id -u):$(id -g)" -e UV_CACHE_DIR=/tmp/uv-cache app uv lock --upgrade-package <package>
+docker compose build
+```
+
+Node modules are stored in a named Docker volume, so if the frontend dependencies
+change and your container has stale modules, remove the volume and rebuild:
+
+```bash
+docker compose down
+docker volume rm mellow-bike-map_mellow-bike-map-node-modules
+docker compose build
+```
+
 ## Mapping
 
 To begin mapping, make sure you've created an admin user with
