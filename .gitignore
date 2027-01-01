@@ -149,3 +149,6 @@ db/import/*.fixture
 node_modules
 app/mbm/static/js/dist
 *.map
+
+# Route benchmarking results
+benchmark-*.json
