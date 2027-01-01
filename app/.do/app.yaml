@@ -28,7 +28,7 @@ services:
   - name: mellow-bike-map-app
     github:
       repo: jeancochrane/mellow-bike-map
-      branch: staging
+      branch: jeancochrane/try-digitalocean-deploy-again
       deploy_on_push: true
 
     # The build context is source_dir, but dockerfile_path is relative to the
