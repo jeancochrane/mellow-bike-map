@@ -31,14 +31,15 @@ DEBUG = False if os.getenv('DJANGO_DEBUG', True) == 'False' else True
 allowed_hosts = os.getenv('DJANGO_ALLOWED_HOSTS', [])
 ALLOWED_HOSTS = allowed_hosts.split(',') if allowed_hosts else []
 
-# Read the deployment id from our templated module if we're not in dev
+# Read the deployment id from our templated module (EC2 deployments) or from
+# the DEPLOYMENT_ID environment variable (container deployments) if we're not
+# in dev
 ENVIRONMENT = os.getenv('ENVIRONMENT')
 try:
     from .deployment import DEPLOYMENT_ID
 except ImportError as e:
-    if (ENVIRONMENT in ('dev', 'test')):
-        DEPLOYMENT_ID = ''
-    else:
+    DEPLOYMENT_ID = os.getenv('DEPLOYMENT_ID', '')
+    if not DEPLOYMENT_ID and ENVIRONMENT not in ('dev', 'test'):
         raise RuntimeError("Bad deployment") from e
 SENTRY_RELEASE = f"mbm-{ENVIRONMENT}@{DEPLOYMENT_ID}"
 
@@ -102,6 +103,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Serve static files in container deployments. In EC2 deployments, nginx
+    # serves static files before requests reach Django
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',

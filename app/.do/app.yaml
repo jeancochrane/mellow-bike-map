@@ -1,11 +1,28 @@
-name: mellow-bike-map
+name: mellow-bike-map-staging
 region: tor
 
+# Connect to the default tor1 VPC so the app can reach the database over the
+# private network
+vpc:
+  id: 813319a1-fab9-474b-81e3-9c34c684ee01
+
+domains:
+  - domain: staging.mellowbikemap.com
+    type: PRIMARY
+
+alerts:
+  - rule: DEPLOYMENT_FAILED
+  - rule: DOMAIN_FAILED
+
+# Attach the existing managed Postgres cluster, which has pgRouting installed
+# and the routing data loaded. App Platform doesn't create or delete it
 databases:
-  - name: mellow-bike-map-db
+  - name: db
     engine: PG
     production: true
-    version: "16"
+    cluster_name: mellow-bike-map-staging-db
+    db_name: mbm
+    db_user: doadmin
 
 services:
   - name: mellow-bike-map-app
@@ -14,12 +31,18 @@ services:
       branch: staging
       deploy_on_push: true
 
-    dockerfile_path: Dockerfile
+    # The build context is source_dir, but dockerfile_path is relative to the
+    # repo root
+    source_dir: app
+    dockerfile_path: app/Dockerfile
 
     http_port: 8000
 
     instance_count: 1
-    instance_size_slug: basic-xxs
+    instance_size_slug: apps-s-1vcpu-0.5gb
+
+    health_check:
+      http_path: /healthcheck/
 
     envs:
       - key: DJANGO_SECRET_KEY
@@ -27,18 +50,34 @@ services:
         type: SECRET
       - key: DATABASE_URL
         scope: RUN_TIME
-        value: ${mellow-bike-map-db.DATABASE_URL}
-      - key: DJANGO_DEBUG
-        scope: RUN_TIME
-        value: "True"
-      - key: DJANGO_ALLOWED_HOSTS
-        scope: RUN_TIME
-        value: ".ondigitalocean.app"
-      - key: DJANGO_MANAGEPY_MIGRATE
-        scope: RUN_TIME
-        value: "on"
+        value: ${db.DATABASE_PRIVATE_URL}
       - key: POSTGRES_REQUIRE_SSL
         scope: RUN_TIME
         value: "true"
+      - key: DJANGO_DEBUG
+        scope: RUN_TIME
+        value: "False"
+      - key: DJANGO_ALLOWED_HOSTS
+        scope: RUN_TIME
+        value: ".ondigitalocean.app,staging.mellowbikemap.com"
+      - key: DJANGO_MANAGEPY_MIGRATE
+        scope: RUN_TIME
+        value: "on"
+      - key: ENVIRONMENT
+        scope: RUN_TIME
+        value: staging
+      - key: DEPLOYMENT_ID
+        scope: RUN_TIME
+        value: ${_self.COMMIT_HASH}
+      # Trust the X-Forwarded-Proto header from App Platform's load balancer,
+      # which terminates HTTPS and connects to gunicorn over TCP from an IP we
+      # can't know in advance. Without this, Django thinks requests are HTTP and
+      # rejects HTTPS form POSTs (like logins) with a CSRF 403. This is safe
+      # because the container is only reachable through the load balancer
+      - key: FORWARDED_ALLOW_IPS
+        scope: RUN_TIME
+        value: "*"
 
-    run_command: ./docker-entrypoint.sh python manage.py runserver 0.0.0.0:8000
+    # Match the 120s proxy_read_timeout in the EC2 nginx config, since slow
+    # routes can take over 10s on the managed database
+    run_command: ./docker-entrypoint.sh gunicorn mbm.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 120
