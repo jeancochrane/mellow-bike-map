@@ -39,6 +39,8 @@ db/import/chicago.table: db/raw/chicago-filtered.osm
 	              -d mbm -U postgres -h postgres -W postgres && \
 	PGPASSWORD=postgres psql -U postgres -h postgres -d mbm -c " \
 		CREATE INDEX ON chicago_ways(osm_id); \
+		CREATE INDEX ON chicago_ways(source); \
+		CREATE INDEX ON chicago_ways(target); \
 		UPDATE chicago_ways SET one_way = 2, oneway = 'NO', reverse_cost = cost \
 		FROM osm_ways \
 		WHERE osm_ways.osm_id = chicago_ways.osm_id \
